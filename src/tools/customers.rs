@@ -46,8 +46,7 @@ pub struct AddressInput {
     /// City.
     pub city: Option<String>,
     /// Postal code. Henrri derives the city's spelling from it ("Paris 01"):
-    /// change the two together, a city alone that does not match the code
-    /// is blanked.
+    /// change the two together.
     pub post_code: Option<String>,
     /// Country name, e.g. France.
     pub country: Option<String>,
@@ -410,8 +409,8 @@ impl HenrriServer {
             .filter(|t| !t.is_empty())
             .unwrap_or_else(|| vec![CustomerType::Professional, CustomerType::Individual]);
         let query = QueryBuilder::new()
-            .list("Types", Some(&types))
-            .opt("Limit", args.limit)
+            .list("types", Some(&types))
+            .opt("limit", args.limit)
             .build();
         let page: Value = self
             .client()
@@ -484,9 +483,14 @@ impl HenrriServer {
             .modify(
                 &format!("/v1/customers/{}", args.customer_id),
                 to_api(&args.changes)?,
-                // A customer PUT carrying contacts is refused (PUT_WITH_CUSTOMER).
+                // A customer PUT carrying contacts is refused (PUT_WITH_CUSTOMER);
+                // isPostCodeShared is read-only, and blanked the city until
+                // Henrri's November 2026 fix.
                 |merged, _| {
                     merged.remove("contacts");
+                    if let Some(Value::Object(address)) = merged.get_mut("address") {
+                        address.remove("isPostCodeShared");
+                    }
                 },
             )
             .await?;

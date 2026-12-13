@@ -4,6 +4,35 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - 2026-12-13
+
+Follows the Henrri API changes of November 2026.
+
+### Added
+
+- `list_document_relations` (`GET /v1/documents/{id}/relations`): the chain of
+  documents a document belongs to, quote to invoice to credit note.
+- `update_payment` (`PATCH /v1/payments/{id}`): set or remove the check number
+  of a recorded payment.
+- `check_number` on `pay_payment_milestone` and `pay_payment_milestones`.
+- `line_number` on `add_document_line`, to insert a line at a position.
+- The `document.refused` webhook event, on the sandbox only for now.
+
+### Changed
+
+- `create_payment_milestone` no longer requires `due_date`: Henrri computes it
+  from the payment terms when it is omitted.
+- Check numbers are validated as Henrri requires (digits only, 50 at most),
+  spaces removed.
+- The sandbox specification is tracked in its own file,
+  `spec/operations.sandbox.tsv`, since it now runs ahead of production; the
+  tool table must cover both, and CI checks each against its live spec daily.
+- `list_last_used_customers` sends `types` and `limit` as now documented.
+- `update_customer` never sends back the read-only `isPostCodeShared`.
+- The macOS build left the pull-request CI, where GitHub's runner shortage
+  cancelled it; both macOS targets are still built on every release.
+- Dependencies: rmcp 3.10, base64 0.23, and the GitHub Actions they run on.
+
 ## [0.1.0] - 2026-11-09
 
 First release: the whole Henrri v1 API as an unofficial MCP server.

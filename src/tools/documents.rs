@@ -880,6 +880,30 @@ impl HenrriServer {
         Ok(Json(ApiObject::from_value(display)))
     }
 
+    /// The chain of documents a document belongs to, in chronological order:
+    /// the quote, its deposit documents, the invoice made from it, a credit
+    /// note… Each carries its type, number and date; `parentId` names the
+    /// document it was created from, `isCurrent` the one asked about.
+    #[rmcp::tool(annotations(
+        title = "List a document's related documents",
+        read_only_hint = true,
+        idempotent_hint = true,
+        open_world_hint = true
+    ))]
+    pub async fn list_document_relations(
+        &self,
+        Parameters(args): Parameters<DocumentArgs>,
+    ) -> Result<Json<Listing>, ToolError> {
+        let list: Value = self
+            .client()
+            .call(Request::get(format!(
+                "/v1/documents/{}/relations",
+                args.document_id
+            )))
+            .await?;
+        Ok(Json(Listing::from_value(list)))
+    }
+
     /// The payment schedule of a document: each milestone's amount, share,
     /// due date, and whether it is paid. Milestone ids feed the payment tools.
     #[rmcp::tool(annotations(

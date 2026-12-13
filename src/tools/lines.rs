@@ -75,6 +75,8 @@ pub struct AddLineArgs {
     pub kind: Option<LineKind>,
     /// The line type id from `list_document_line_types`. Give this or `kind`.
     pub type_id: Option<Id>,
+    /// Where to insert the line, from 1. Default: at the end.
+    pub line_number: Option<u32>,
     /// The line's content.
     #[serde(flatten)]
     pub fields: LineFields,
@@ -216,6 +218,9 @@ impl HenrriServer {
                 .into());
             }
         };
+        if args.line_number == Some(0) {
+            return Err(Error::invalid("line_number starts at 1").into());
+        }
         let mut body = to_api(&args)?;
         body["typeId"] = json!(type_id);
         let created: Value = self

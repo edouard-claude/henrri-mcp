@@ -3,7 +3,7 @@
   "name": "io.github.edouard-claude/henrri-mcp",
   "title": "Henrri (unofficial)",
   "description": "Unofficial Henrri invoicing: customers, quotes, invoices, milestones, payments, webhooks.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "repository": {
     "url": "https://github.com/edouard-claude/henrri-mcp",
     "source": "github"
@@ -12,7 +12,7 @@
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/edouard-claude/henrri-mcp:0.1.0",
+      "identifier": "ghcr.io/edouard-claude/henrri-mcp:0.2.0",
       "transport": {
         "type": "stdio"
       },

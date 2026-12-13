@@ -98,6 +98,11 @@ impl Request {
         Self::new(Method::DELETE, path)
     }
 
+    /// A `PATCH`.
+    pub fn patch(path: impl Into<String>) -> Self {
+        Self::new(Method::PATCH, path)
+    }
+
     /// Add the query string.
     #[must_use]
     pub fn query(mut self, query: Query) -> Self {
