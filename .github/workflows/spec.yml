@@ -1,14 +1,17 @@
 name: Henrri spec
 
-# Fails when the live Henrri v1 specification, production or sandbox, no
-# longer matches spec/operations.tsv: an operation was added, removed or
-# renamed, and src/coverage.rs needs a look.
+# Fails when a live Henrri v1 specification no longer matches its file:
+# production against spec/operations.tsv, the sandbox (which may run ahead of
+# production) against spec/operations.sandbox.tsv. An operation was added,
+# removed or renamed, and src/coverage.rs needs a look.
 on:
   schedule:
     - cron: "17 6 * * *"
   push:
     branches: [main]
-    paths: ["spec/**", "scripts/spec-operations.sh"]
+    paths: ["spec/**", "scripts/spec-operations.sh", ".github/workflows/spec.yml"]
+  pull_request:
+    paths: ["spec/**", "scripts/spec-operations.sh", ".github/workflows/spec.yml"]
   workflow_dispatch:
 
 jobs:
@@ -18,10 +21,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        environment: [production, sandbox]
+        include:
+          - environment: production
+            file: spec/operations.tsv
+          - environment: sandbox
+            file: spec/operations.sandbox.tsv
     steps:
       - uses: actions/checkout@v7
-      - name: Compare the live operations with spec/operations.tsv
+      - name: Compare the live operations with ${{ matrix.file }}
         run: |
           scripts/spec-operations.sh ${{ matrix.environment }} > live.tsv
-          diff -u spec/operations.tsv live.tsv
+          diff -u ${{ matrix.file }} live.tsv

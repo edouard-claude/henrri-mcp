@@ -26,13 +26,14 @@ use crate::{
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub enum EcartType {
-    /// Early-payment discount granted (over- or underpayment).
+    /// Early-payment discount granted (underpayment).
     Discount,
     /// The missing amount stays a receivable written off (underpayment).
     Receivable,
     /// Commercial allowance granted on the invoice (underpayment).
     Allowance,
-    /// Booked as a profit or a loss (over- or underpayment).
+    /// Booked as a profit or a loss (over- or underpayment; with `specific`,
+    /// the only choices for an overpayment).
     ProfitLoss,
     /// Company-specific retention (overpayment).
     Specific,
@@ -106,7 +107,8 @@ pub struct MilestoneFields {
 pub struct CreateMilestoneArgs {
     /// The document whose schedule gains a milestone.
     pub document_id: Id,
-    /// The milestone. `due_date` and an amount or a percentage are required.
+    /// The milestone: an amount or a percentage. Without `due_date`, Henrri
+    /// computes it from the payment terms.
     #[serde(flatten)]
     pub fields: MilestoneFields,
 }
@@ -155,6 +157,8 @@ pub struct PaymentFields {
     pub ecart_due_date: Option<String>,
     /// For a difference written off rather than carried over: how.
     pub ecart_type: Option<EcartType>,
+    /// The check number, for a payment by check: digits only, at most 50.
+    pub check_number: Option<String>,
 }
 
 /// Arguments of `pay_payment_milestone`.
@@ -203,6 +207,16 @@ pub struct ListPaymentsArgs {
     pub dates: DateArgs,
 }
 
+/// Arguments of `update_payment`.
+#[derive(Debug, Clone, Deserialize, schemars::JsonSchema)]
+pub struct UpdatePaymentArgs {
+    /// The payment to change.
+    pub payment_id: Id,
+    /// The new check number, digits only, at most 50; empty or absent
+    /// removes it.
+    pub check_number: Option<String>,
+}
+
 /// Arguments of the tools that read one payment.
 #[derive(Debug, Clone, Deserialize, schemars::JsonSchema)]
 pub struct PaymentArgs {
@@ -219,6 +233,24 @@ fn milestone_ids(schedule: &Value) -> Vec<u64> {
         .collect()
 }
 
+/// A check number as Henrri accepts it (`^[0-9]*$`, 50 at most), spaces
+/// removed; `None` for nothing.
+fn check_number(raw: Option<&str>) -> crate::error::Result<Option<String>> {
+    let Some(raw) = raw else {
+        return Ok(None);
+    };
+    let digits: String = raw.chars().filter(|c| !c.is_whitespace()).collect();
+    if digits.is_empty() {
+        return Ok(None);
+    }
+    if digits.len() > 50 || !digits.chars().all(|c| c.is_ascii_digit()) {
+        return Err(Error::invalid(format!(
+            "a check number is digits only, at most 50, got {raw:?}"
+        )));
+    }
+    Ok(Some(digits))
+}
+
 /// The payment body both pay routes take, with human dates converted.
 fn payment_body(payment: &PaymentFields) -> crate::error::Result<Value> {
     if let Some(amount) = payment.amount.filter(|a| *a <= 0.0) {
@@ -228,6 +260,14 @@ fn payment_body(payment: &PaymentFields) -> crate::error::Result<Value> {
     }
     let mut body = to_api(payment)?;
     body["date"] = Value::String(dates::datetime(&payment.date)?);
+    match check_number(payment.check_number.as_deref())? {
+        Some(number) => body["checkNumber"] = Value::String(number),
+        None => {
+            if let Value::Object(map) = &mut body {
+                map.remove("checkNumber");
+            }
+        }
+    }
     if let Some(raw) = payment.ecart_due_date.as_deref() {
         body["ecartDueDate"] = Value::String(dates::datetime(raw)?);
     }
@@ -290,7 +330,7 @@ impl HenrriServer {
     }
 
     /// Add a milestone to a document's schedule: an amount or a share, and a
-    /// due date. The schedule is rebalanced, so the answer is every milestone
+    /// due date (computed from the payment terms when omitted). The schedule is rebalanced, so the answer is every milestone
     /// of the document.
     #[rmcp::tool(annotations(
         title = "Create a payment milestone",
@@ -306,9 +346,6 @@ impl HenrriServer {
         if args.fields.amount.is_none() && args.fields.percentage.is_none() {
             return Err(Error::invalid("give an amount or a percentage").into());
         }
-        if args.fields.due_date.is_none() {
-            return Err(Error::invalid("due_date is required").into());
-        }
         let mut body = milestone_body(&args.fields)?;
         let wanted_due = body
             .get("dueDate")
@@ -321,8 +358,8 @@ impl HenrriServer {
             .client()
             .call(Request::post("/v1/paymentmilestones").json(body))
             .await?;
-        // Henrri ignores dueDate on creation (it honours it on update): set it
-        // on the new milestone when it did not stick.
+        // Until November 2026 Henrri ignored dueDate on creation (it honoured
+        // it on update): should it not stick, set it on the new milestone.
         let created = Listing::from_value(schedule.clone())
             .items
             .into_iter()
@@ -352,7 +389,7 @@ impl HenrriServer {
             )
             .await?;
         Ok(Json(Listing::from_value(fixed).with_note(format!(
-            "milestone {id} created; its due date was set in a second call, as Henrri ignores it on creation"
+            "milestone {id} created; its due date was set in a second call, as Henrri did not keep it on creation"
         ))))
     }
 
@@ -715,6 +752,31 @@ impl HenrriServer {
         Ok(Json(ApiObject::from_value(payment)))
     }
 
+    /// Set or remove the check number of a recorded payment, the one thing
+    /// about a payment Henrri lets you change. Pass an empty `check_number`
+    /// to remove it.
+    #[rmcp::tool(annotations(
+        title = "Edit a payment's check number",
+        read_only_hint = false,
+        destructive_hint = false,
+        idempotent_hint = true,
+        open_world_hint = true
+    ))]
+    pub async fn update_payment(
+        &self,
+        Parameters(args): Parameters<UpdatePaymentArgs>,
+    ) -> Result<Json<ApiObject>, ToolError> {
+        let check_number = check_number(args.check_number.as_deref())?;
+        let payment: Value = self
+            .client()
+            .call(
+                Request::patch(format!("/v1/payments/{}", args.payment_id))
+                    .json(serde_json::json!({ "checkNumber": check_number })),
+            )
+            .await?;
+        Ok(Json(ApiObject::from_value(payment)))
+    }
+
     /// The milestones a payment settled, with their documents.
     #[rmcp::tool(annotations(
         title = "List a payment's milestones",
@@ -778,6 +840,17 @@ mod tests {
             Value::Object(merged),
             json!({"id": 1, "percentage": 20, "dueDate": "x", "documentId": 9})
         );
+    }
+
+    #[test]
+    fn check_numbers_are_digits_without_spaces() {
+        assert_eq!(
+            check_number(Some(" 0001 234 ")).unwrap().as_deref(),
+            Some("0001234")
+        );
+        assert_eq!(check_number(Some("  ")).unwrap(), None);
+        assert!(check_number(Some("A123")).is_err());
+        assert!(check_number(Some(&"9".repeat(51))).is_err());
     }
 
     #[test]

@@ -538,3 +538,105 @@ async fn a_unit_answered_with_id_zero_is_found_by_its_name() {
         .unwrap();
     assert_eq!(unit.0.0["id"], 77);
 }
+
+#[tokio::test]
+async fn a_check_number_is_set_with_patch_and_removed_with_null() {
+    let fake = Fake::start().await;
+    fake.mount(
+        "PATCH",
+        "/v1/payments/446",
+        json!({"id": 446, "amount": 374.5, "checkNumber": "0001234"}),
+    )
+    .await;
+    let server = server(&fake, &[]);
+    server
+        .update_payment(args(
+            json!({"payment_id": 446, "check_number": " 0001234 "}),
+        ))
+        .await
+        .unwrap();
+    server
+        .update_payment(args(json!({"payment_id": 446, "check_number": ""})))
+        .await
+        .unwrap();
+    let sent = fake.requests_to("PATCH", "/v1/payments/446").await;
+    assert_eq!(body(&sent[0]), json!({"checkNumber": "0001234"}));
+    assert_eq!(body(&sent[1]), json!({"checkNumber": null}));
+}
+
+#[tokio::test]
+async fn a_document_chain_is_listed() {
+    let fake = Fake::start().await;
+    fake.mount(
+        "GET",
+        &format!("/v1/documents/{DOCUMENT_ID}/relations"),
+        json!({
+            "elements": [
+                {"id": 9604, "identity": "D-26-11-3", "parentId": null, "isCurrent": false},
+                {"id": DOCUMENT_ID, "identity": "F-26-11-4", "parentId": 9604, "isCurrent": true}
+            ],
+            "meta": {"totalCount": 2}
+        }),
+    )
+    .await;
+    let server = server(&fake, &[]);
+    let chain = server
+        .list_document_relations(args(json!({"document_id": DOCUMENT_ID})))
+        .await
+        .unwrap()
+        .0;
+    assert_eq!(chain.returned, 2);
+    assert_eq!(chain.items[1]["parentId"], 9604);
+}
+
+#[tokio::test]
+async fn november_2026_fields_reach_the_wire() {
+    let fake = Fake::start().await;
+    fake.mount("POST", "/v1/paymentmilestones/7/pay", json!({"id": 1}))
+        .await;
+    fake.mount(
+        "GET",
+        "/v1/customers/last-used",
+        json!({"elements": [], "meta": {"totalCount": 0}}),
+    )
+    .await;
+    let lines = format!("/v1/documents/{DOCUMENT_ID}/lines");
+    fake.mount("POST", &lines, json!({"id": 2})).await;
+    let server = server(&fake, &[]);
+
+    server
+        .pay_payment_milestone(args(json!({
+            "milestone_id": 7, "payment_mode_id": 2, "date": "2026-12-01",
+            "check_number": "0001234", "confirm": true
+        })))
+        .await
+        .unwrap();
+    let pay = body(
+        &fake
+            .requests_to("POST", "/v1/paymentmilestones/7/pay")
+            .await[0],
+    );
+    assert_eq!(pay["checkNumber"], "0001234");
+
+    server
+        .list_last_used_customers(args(json!({"types": ["individual"], "limit": 5})))
+        .await
+        .unwrap();
+    let query = fake.requests_to("GET", "/v1/customers/last-used").await[0]
+        .url
+        .query()
+        .unwrap_or_default()
+        .to_owned();
+    assert_eq!(query, "types=individual&limit=5");
+
+    server
+        .add_document_line(args(json!({
+            "document_id": DOCUMENT_ID, "kind": "text", "description": "En tête", "line_number": 1
+        })))
+        .await
+        .unwrap();
+    assert_eq!(
+        body(&fake.requests_to("POST", &lines).await[0])["lineNumber"],
+        1
+    );
+}
