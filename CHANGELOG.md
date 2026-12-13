@@ -31,7 +31,7 @@ Follows the Henrri API changes of November 2026.
 - `update_customer` never sends back the read-only `isPostCodeShared`.
 - The macOS build left the pull-request CI, where GitHub's runner shortage
   cancelled it; both macOS targets are still built on every release.
-- Dependencies: rmcp 3.10, base64 0.23, and the GitHub Actions they run on.
+- Dependencies: rmcp 3.12, sha2 0.11.3, base64 0.23, and the GitHub Actions they run on.
 
 ## [0.1.0] - 2026-11-09
 
