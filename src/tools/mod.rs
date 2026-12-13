@@ -1,6 +1,6 @@
 //! The MCP tools, one module per toolset.
 //!
-//! Every operation of the Henrri v1 specification is reachable: 85 routes, one
+//! Every operation of the Henrri v1 specification is reachable: 87 routes, one
 //! tool each, plus the two authentication routes the client drives itself
 //! (see [`crate::coverage`]). Four tools have no route of their own:
 //! `get_api_usage`, because the credit counters only travel in headers, and
@@ -617,8 +617,8 @@ mod tests {
     #[test]
     fn every_operation_of_the_spec_has_a_tool() {
         let router = router(&config(&[]));
-        // 85 routes, plus get_api_usage and the three webhook tools.
-        assert_eq!(router.list_all().len(), 89, "{:?}", tool_names(&router));
+        // 87 routes, plus get_api_usage and the three webhook tools.
+        assert_eq!(router.list_all().len(), 91, "{:?}", tool_names(&router));
     }
 
     #[test]

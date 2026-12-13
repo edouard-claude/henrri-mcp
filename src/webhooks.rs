@@ -48,7 +48,7 @@ pub struct EventType {
 }
 
 /// Every event of the v1 specification, plus the test ping.
-pub const EVENTS: [EventType; 13] = [
+pub const EVENTS: [EventType; 14] = [
     EventType {
         event: "customer.created",
         resource: "customer",
@@ -89,6 +89,12 @@ pub const EVENTS: [EventType; 13] = [
         event: "document.validated",
         resource: "document",
         description: "A quotation was validated (accepted by the customer).",
+        read_with: Some("get_document"),
+    },
+    EventType {
+        event: "document.refused",
+        resource: "document",
+        description: "A quotation was refused by the customer. On the sandbox since December 2026, not yet in production.",
         read_with: Some("get_document"),
     },
     EventType {

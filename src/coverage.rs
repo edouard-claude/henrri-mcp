@@ -1,8 +1,9 @@
 //! Which tool covers which operation of the Henrri v1 specification.
 //!
 //! The table is the contract: a test checks that it lists exactly the
-//! operations of `spec/operations.tsv` (itself checked against the live
-//! specifications in CI) and that every tool it names exists. An operation
+//! operations of `spec/operations.tsv` and `spec/operations.sandbox.tsv`
+//! (each checked daily against its live specification in CI) and that every
+//! tool it names exists. An operation
 //! added upstream fails the build until a tool covers it.
 
 /// How an operation is reached.
@@ -18,7 +19,7 @@ pub enum Via {
 pub type Operation = (&'static str, &'static str, &'static str, Via);
 
 /// Every operation of the specification, in `spec/operations.tsv` order.
-pub const OPERATIONS: [Operation; 87] = [
+pub const OPERATIONS: [Operation; 89] = [
     (
         "GET",
         "/v1/companies/{id}",
@@ -231,6 +232,12 @@ pub const OPERATIONS: [Operation; 87] = [
     ),
     (
         "GET",
+        "/v1/documents/{id}/relations",
+        "Document.GetRelations",
+        Via::Tool("list_document_relations"),
+    ),
+    (
+        "GET",
         "/v1/documents/{id}/paymenttermsdisplay",
         "Document.GetPaymentTermsDisplay",
         Via::Tool("get_payment_terms_display"),
@@ -419,6 +426,12 @@ pub const OPERATIONS: [Operation; 87] = [
         Via::Tool("get_payment"),
     ),
     (
+        "PATCH",
+        "/v1/payments/{id}",
+        "Payment.Edit",
+        Via::Tool("update_payment"),
+    ),
+    (
         "GET",
         "/v1/payments/{id}/milestones",
         "Payment.GetMilestones",
@@ -540,12 +553,18 @@ mod tests {
 
     use super::*;
 
-    const SPEC: &str = include_str!("../spec/operations.tsv");
+    /// Production, then the sandbox, which may run ahead of it: the table must
+    /// cover both.
+    const SPECS: [&str; 2] = [
+        include_str!("../spec/operations.tsv"),
+        include_str!("../spec/operations.sandbox.tsv"),
+    ];
 
     #[test]
     fn the_table_is_exactly_the_specification() {
-        let spec: BTreeSet<(String, String, String)> = SPEC
-            .lines()
+        let spec: BTreeSet<(String, String, String)> = SPECS
+            .iter()
+            .flat_map(|file| file.lines())
             .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
             .map(|l| {
                 let mut parts = l.split('\t');
@@ -583,6 +602,6 @@ mod tests {
         for (name, _) in EXTRA_TOOLS {
             assert!(seen.insert(name), "{name} is both extra and covering");
         }
-        assert_eq!(seen.len(), 89);
+        assert_eq!(seen.len(), 91);
     }
 }

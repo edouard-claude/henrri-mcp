@@ -5,7 +5,8 @@ bar is that it stays an exact, safe mirror of the Henrri v1 API.
 
 ## The rules the code follows
 
-- **One route, one tool.** Every operation of `spec/operations.tsv` maps to one
+- **One route, one tool.** Every operation of `spec/operations.tsv` (production)
+  and `spec/operations.sandbox.tsv` (sandbox) maps to one
   tool in `src/coverage.rs`. A test fails when the table, the registered tools
   or the specification disagree.
 - **A test for every quirk.** When the real API behaves differently from its
@@ -33,5 +34,7 @@ commit credentials: `.env` is git-ignored for that.
 ## When Henrri changes its API
 
 `scripts/spec-operations.sh` prints the live operations. If CI's daily spec
-check fails, regenerate `spec/operations.tsv`, then add or adjust the tool and
+check fails, regenerate the file of the environment that moved
+(`scripts/spec-operations.sh [production|sandbox] > spec/…`), then add or
+adjust the tool and
 its row in `src/coverage.rs`.

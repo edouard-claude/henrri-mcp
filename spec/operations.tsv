@@ -1,5 +1,5 @@
-# Every operation of the Henrri v1 specification, as published at
-# https://api.henrri.io/henrriapi/v1.json and https://api-sandbox.henrri.io/henrriapi/v1.json.
+# Every operation of the Henrri v1 specification published at
+# https://api.henrri.io/henrriapi/v1.json.
 # Regenerate with scripts/spec-operations.sh; CI fails when it drifts from the live spec.
 GET	/v1/companies/{id}	Company.Get
 GET	/v1/companies/{id}/address	Company.GetAddress
@@ -41,6 +41,7 @@ PUT	/v1/documents/{id}/paymenttermsdisplay	Document.SetPaymentTermsDisplay
 GET	/v1/documents/{id}/pdf	Document.GeneratePdf
 GET	/v1/documents/{id}/pdf/files/{guid}	Document.DownloadPdfFile
 POST	/v1/documents/{id}/pdf/url	Document.GeneratePdfUrl
+GET	/v1/documents/{id}/relations	Document.GetRelations
 GET	/v1/documents/{id}/tax-details	Document.GetTaxDetails
 POST	/v1/documents/{id}/transform-to-invoice	Document.TransformToInvoice
 POST	/v1/documents/{id}/validate	Document.Validate
@@ -70,6 +71,7 @@ GET	/v1/paymentmilestones/{id}/payment	PaymentMilestone.GetPayment
 GET	/v1/paymentmodes	PaymentMode.GetAll
 GET	/v1/payments	Payment.GetAll
 GET	/v1/payments/{id}	Payment.Get
+PATCH	/v1/payments/{id}	Payment.Edit
 GET	/v1/payments/{id}/milestones	Payment.GetMilestones
 GET	/v1/revenues/{year}	Revenue.Yearly
 GET	/v1/revenues/{year}/months	Revenue.Monthly

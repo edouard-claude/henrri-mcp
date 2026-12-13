@@ -3,7 +3,8 @@
 //! Skipped unless `HENRRI_SANDBOX_TESTS=1`, with sandbox credentials in the
 //! environment (`HENRRI_USERNAME` / `HENRRI_PASSWORD`, or a client id and
 //! secret). It reads the reference lists, then builds a draft quote with lines
-//! and deletes it: nothing is finalized, no credit is spent.
+//! and deletes it, with its customer and item: nothing is finalized, no credit
+//! is spent.
 //!
 //! ```bash
 //! set -a; source .env; set +a
@@ -101,16 +102,23 @@ async fn a_draft_quote_is_built_and_deleted() {
         .unwrap()
         .0;
     let quote_id = quote.0["id"].as_u64().unwrap();
+    // An inline item joins the catalogue: a fixed name would be a duplicate
+    // (ITEM_DUPLICATE) from the second run on.
+    let run = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
     let line = server
         .add_document_line(args(json!({
             "document_id": quote_id, "kind": "item", "quantity": 2,
-            "item": {"description": "sandbox test item", "vat_percent": 20,
+            "item": {"description": format!("sandbox test item {run}"), "vat_percent": 20,
                      "selling_price_without_tax": 100, "item_category_id": category}
         })))
         .await
         .unwrap()
         .0;
     let line_id = line.0["id"].as_u64().unwrap();
+    let item_id = line.0["itemId"].as_u64().unwrap();
     let updated = server
         .update_document_line(args(
             json!({"document_id": quote_id, "line_id": line_id, "quantity": 3}),
@@ -131,6 +139,10 @@ async fn a_draft_quote_is_built_and_deleted() {
         .unwrap();
     server
         .delete_customer(args(json!({"customer_id": customer_id, "confirm": true})))
+        .await
+        .unwrap();
+    server
+        .delete_item(args(json!({"item_id": item_id, "confirm": true})))
         .await
         .unwrap();
 }

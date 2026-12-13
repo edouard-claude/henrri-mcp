@@ -11,7 +11,7 @@ in front of any MCP client.
 [![Unofficial](https://img.shields.io/badge/status-unofficial-orange)](#disclaimer)
 [![Rust](https://img.shields.io/badge/Rust-1.88%2B-CE422B?logo=rust&logoColor=white)](https://www.rust-lang.org)
 [![MCP](https://img.shields.io/badge/MCP-2025--11--25-8A63D2)](https://modelcontextprotocol.io)
-[![Henrri API](https://img.shields.io/badge/Henrri%20API%20v1-87%2F87%20operations-1f6feb)](https://api.henrri.io/scalar/)
+[![Henrri API](https://img.shields.io/badge/Henrri%20API%20v1-89%2F89%20operations-1f6feb)](https://api.henrri.io/scalar/)
 [![Transports](https://img.shields.io/badge/transports-stdio%20%2B%20Streamable%20HTTP-0b7285)](#run-it-over-http)
 [![CI](https://github.com/edouard-claude/henrri-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/edouard-claude/henrri-mcp/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/edouard-claude/henrri-mcp?color=1f6feb)](https://github.com/edouard-claude/henrri-mcp/releases/latest)
@@ -58,10 +58,11 @@ predictable ways: a `PUT` erases every field it is not sent, a document is a dra
 call that can never be undone, finalizing costs credits, the monthly quota and the rate limiter
 both answer `429`, and a model cannot tell a document's id from its number.
 
-- **The whole API, nothing hidden.** All 87 operations of the v1 specification: 85 routes, one
+- **The whole API, nothing hidden.** All 89 operations of the v1 specification: 87 routes, one
   tool each, and the two authentication routes driven by the client itself. A test checks the
-  tool table against [`spec/operations.tsv`](spec/operations.tsv), and CI checks that file
-  against the live production *and* sandbox specifications every day.
+  tool table against [`spec/operations.tsv`](spec/operations.tsv) (production) and
+  [`spec/operations.sandbox.tsv`](spec/operations.sandbox.tsv) (the sandbox, which may run
+  ahead), and CI checks each file against its live specification every day.
 - **Updates that update.** Every `update_*` tool takes only what changes, reads the resource,
   merges, and writes back what Henrri accepts — no more customers losing their comment because
   their website changed.
@@ -80,7 +81,7 @@ both answer `429`, and a model cannot tell a document's id from its number.
 - **Webhooks, verified.** Over HTTP the server receives Henrri's deliveries at `/webhooks`,
   checks their HMAC-SHA256 signature in constant time, refuses replays, and lets the model read
   what happened.
-- **Written for a model to read.** Structured output with schemas on all 89 tools, annotations
+- **Written for a model to read.** Structured output with schemas on all 91 tools, annotations
   on every one, four prompts that stop and ask before anything irreversible, and server
   instructions that say up front: ids not numbers, euros, drafts versus finalized.
 
@@ -96,7 +97,7 @@ check it against its `.sha256`, and put `mcp-henrri` on your `PATH`:
 ```bash
 # macOS on Apple silicon; swap the target for x86_64-apple-darwin,
 # x86_64-unknown-linux-gnu or aarch64-unknown-linux-gnu
-V=v0.1.0 T=aarch64-apple-darwin
+V=v0.2.0 T=aarch64-apple-darwin
 curl -LO https://github.com/edouard-claude/henrri-mcp/releases/download/$V/mcp-henrri-$V-$T.tar.gz
 tar xzf mcp-henrri-$V-$T.tar.gz
 sudo mv mcp-henrri-$V-$T/mcp-henrri /usr/local/bin/
@@ -166,7 +167,7 @@ environment  sandbox
 base url     https://api-sandbox.henrri.io
 credentials  API user (OAuth2 password grant)
 toolsets     account, customers, documents, catalog, payments, revenues, webhooks
-tools        89
+tools        91
 token        ok
 hello world  "Hello World"
 user         me@sandbox.henrri.net (16079), role admin
@@ -257,7 +258,7 @@ chases payments can run with `HENRRI_TOOLSETS=customers,payments`.
 
 ## Tools
 
-89 tools in seven toolsets. `mcp-henrri --list-tools` prints the ones your configuration
+91 tools in seven toolsets. `mcp-henrri --list-tools` prints the ones your configuration
 exposes. **R** reads, **W** writes, **D** is destructive or irreversible and needs
 `confirm: true` (so do the two pay tools and `validate_quotation`).
 
@@ -281,6 +282,7 @@ exposes. **R** reads, **W** writes, **D** is destructive or irreversible and nee
 | `get_payment_terms_display` | R | `GET /v1/documents/{id}/paymenttermsdisplay` |
 | `set_payment_terms_display` | W | `PUT /v1/documents/{id}/paymenttermsdisplay` — partial |
 | `list_document_payment_milestones` | R | `GET /v1/documents/{documentId}/paymentmilestones` |
+| `list_document_relations` | R | `GET /v1/documents/{id}/relations` — the quote → invoice chain |
 | `get_document_pdf` | R | `GET /v1/documents/{id}/pdf` — saved to disk, Factur-X option |
 | `create_document_pdf_url` | W | `POST /v1/documents/{id}/pdf/url` |
 | `download_document_pdf_file` | R | `GET /v1/documents/{id}/pdf/files/{guid}` |
@@ -314,6 +316,7 @@ exposes. **R** reads, **W** writes, **D** is destructive or irreversible and nee
 | `list_payments` | R | `GET /v1/payments` |
 | `get_payment` | R | `GET /v1/payments/{id}` |
 | `list_payment_settled_milestones` | R | `GET /v1/payments/{id}/milestones` |
+| `update_payment` | W | `PATCH /v1/payments/{id}` — the check number, the one editable field |
 
 ### customers — customers and contacts
 
@@ -414,16 +417,21 @@ them. The tests in [`tests/api_contract.rs`](tests/api_contract.rs) pin each one
   `deposit-request`, `pdf/url`… carry an explicit empty body.
 - **A comma-separated list filter is not an error, it is an empty page** (the documentation
   says `400`). Lists are sent as repeated keys.
-- **The due date is ignored when a milestone is created**, and honoured when it is updated:
-  `create_payment_milestone` sets it in a second call.
+- **The due date was ignored when a milestone was created** (fixed by Henrri in November
+  2026): `create_payment_milestone` still checks, and sets it in a second call if it did not stick.
 - **`confirmFirstOfMonth` is refused in the finalize body** although the
   `FIRST_ACCOUNTING_DOCUMENT_MONTH` error asks for it: it is sent as a query parameter.
 - **A new unit is answered with `id: 0`**: `create_unit` finds it by its name.
 - **The company-wide milestone lists only show finalized documents**, and a finalized document
   points at a frozen copy of its customer (`parentCustomerId`): a draft's schedule is read
   through the document, a customer's through the copy.
-- **The city follows the postal code.** Henrri rewrites it ("Paris 01"); a city that does not
-  match the code is blanked. Change both together.
+- **The city follows the postal code.** Henrri rewrites it ("Paris 01"): change both together.
+  An address sent back with `isPostCodeShared: true` lost its city until November 2026; that
+  read-only flag is never sent back.
+- **A check number is digits only** (50 at most), although the documentation shows none of it
+  outside the schema: spaces are removed, anything else is refused before the call.
+- **The sandbox runs ahead of production.** `document.refused` exists on the sandbox webhooks
+  only, for now; each environment has its own operations file.
 - **`refresh_token` is refused on `/v1/users/token`**; an API user is simply granted again.
 - **Two different `429`s.** The per-minute rate limiter is retried; `QUOTA_EXCEEDED` (the
   monthly credits) is not.
@@ -475,11 +483,12 @@ set -a; source .env; set +a
 HENRRI_SANDBOX_TESTS=1 cargo test --test sandbox
 ```
 
-Has the API moved? This prints the live operations, in the format of `spec/operations.tsv`
+Has the API moved? This prints the live operations, in the format of the files in `spec/`
 (CI runs it daily against production and sandbox):
 
 ```bash
 scripts/spec-operations.sh | diff - spec/operations.tsv
+scripts/spec-operations.sh sandbox | diff - spec/operations.sandbox.tsv
 ```
 
 ## Releasing

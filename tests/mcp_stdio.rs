@@ -147,7 +147,7 @@ async fn every_tool_is_listed_with_input_and_output_schemas() {
     let (mut mcp, _) = Mcp::start(&env(&fake)).await;
     let list = mcp.request("tools/list", json!({})).await;
     let tools = list["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 89);
+    assert_eq!(tools.len(), 91);
     for tool in tools {
         let name = tool["name"].as_str().unwrap();
         assert_eq!(tool["inputSchema"]["type"], "object", "{name}");
