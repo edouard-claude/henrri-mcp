@@ -152,7 +152,7 @@ jobs:
         run: |
           mv dist/notes.md notes.md
           printf '\nDocker: `docker pull ghcr.io/%s:%s`\n' "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" >> notes.md
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           name: ${{ github.ref_name }}
           body_path: notes.md
